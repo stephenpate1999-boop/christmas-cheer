@@ -46,22 +46,13 @@ function patch(id, change, l = lap) {
   if (!p) S.progress.push(p = { ...prog(id, l), companions: [], lap: l, item_id: id });
   Object.assign(p, change);
 }
-function missing(it, l = lap) {
-  const m = mediaOf(it.id, l), out = [];
-  const vids = m.filter((x) => x.kind === "video").length, pics = m.length - vids;
-  if (!it.need) return m.length ? [] : ["a photo or video"];
-  const v = (it.need.video || 0) - vids, p = (it.need.image || 0) - pics;
-  if (v > 0) out.push(plural(v, "video"));
-  if (p > 0) out.push(plural(p, "photo"));
-  return out;
-}
 const peoplePts = (p) => S.people.reduce((n, g) => n + (g.names.some((x) => p.companions.includes(x)) ? g.pts : 0), 0);
 // One place decides what counts, so the tree, the cards and the tally always agree.
 function status(it, l = lap) {
-  const p = prog(it.id, l), miss = missing(it, l);
-  const counted = p.done && (p.review === "approved" || (!miss.length && p.review !== "redo"));
+  const p = prog(it.id, l);
+  const counted = p.done && p.review !== "redo"; // photos are optional
   const people = peoplePts(p), base = it.pts || 1;
-  return { p, miss, counted, base, people, pts: counted ? base + people : 0 };
+  return { p, counted, base, people, pts: counted ? base + people : 0 };
 }
 function totals(l = lap) {
   const t = { done: 0, tasks: 0, people: 0, total: 0, checked: 0, reviewed: 0 };
@@ -94,18 +85,15 @@ const thumb = (m, n, it) => `<button class="th ${m.kind === "video" ? "play" : "
 const picker = (it) => `<input class="sr" type="file" multiple accept="image/*,video/*" data-files="${it.id}" data-f="file-${it.id}" aria-label="Add photos or video for ${esc(it.t)}">`;
 
 function statLine(it, s) {
-  const { p, miss } = s;
-  if (p.review === "redo") return `<p class="stat bad">${esc(S.judge)} needs more${p.review_note ? `: “${esc(p.review_note)}”` : " proof for this one."}</p>`;
-  if (s.counted) return `<p class="stat ok">${p.review === "approved" ? `${esc(S.judge)} counted it` : "Done, with proof"} · ${plural(s.pts, "point")}</p>`;
-  if (p.done) return `<p class="stat warn">Checked off. Still needs ${miss.join(" and ")}.</p>`;
-  if (it.pts) return `<p class="meta">Worth ${it.pts} points</p>`;
-  if (it.need) return `<p class="meta">${miss.length ? `${mediaOf(it.id).length ? "Still needs" : "Proof needed:"} ${miss.join(" and ")}` : "Proof is all set. Just check it off!"}</p>`;
-  return mediaOf(it.id).length ? `<p class="stat warn">Proof added. Check it off when you’re done.</p>` : "";
+  const { p } = s;
+  if (p.review === "redo") return `<p class="stat bad">${esc(S.judge)} needs more${p.review_note ? `: “${esc(p.review_note)}”` : " for this one."}</p>`;
+  if (s.counted) return `<p class="stat ok">${p.review === "approved" ? `${esc(S.judge)} counted it` : "Done"} · ${plural(s.pts, "point")}</p>`;
+  return it.pts ? `<p class="meta">Worth ${it.pts} points</p>` : "";
 }
 function card(it) {
   const s = status(it), p = s.p, m = mediaOf(it.id), u = uploads[`${lap}:${it.id}`], me = owner();
   const label = isBonus(it.id) ? "" : `${it.id}. `;
-  const noun = it.need?.video && !it.need.image ? "Add video" : "Add photos or video";
+  const noun = "Add photos or video";
   const cover = m.length
     ? `<button class="cover ${m[0].kind === "video" ? "play" : ""}" data-view="${m[0].id}" aria-label="Open proof for ${esc(it.t)}">${pic(m[0])}</button>`
     : me ? `<label class="cover"><span class="em" aria-hidden="true">${it.i}</span><span>${noun}</span>${picker(it)}</label>`
@@ -130,9 +118,8 @@ function card(it) {
 }
 const FILTERS = {
   all: ["Everything", () => true],
-  todo: ["To do", (s) => !s.p.done],
+  todo: ["To do", (s) => !s.counted],
   done: ["Done", (s) => s.counted],
-  proof: ["Needs proof", (s) => s.p.done && !s.counted],
 };
 function listView() {
   const pass = FILTERS[filter][1];
@@ -140,7 +127,7 @@ function listView() {
   const n = (f) => S.items.filter((it) => FILTERS[f][1](status(it))).length;
   return `<div class="head"><h2>${lap > 1 ? `Lap ${lap} challenges` : "The challenges"}</h2><div class="filters" role="group" aria-label="Show">${Object.entries(FILTERS).map(([k, [t]]) =>
       `<button class="chip" data-filter="${k}" data-f="f-${k}" aria-pressed="${filter === k}">${t} ${n(k)}</button>`).join("")}</div></div>
-    ${vis.length ? `<div class="grid">${vis.map(card).join("")}</div>` : `<p class="empty">${{ todo: "Nothing left to do. Pour yourself some cocoa!", done: "Nothing finished yet. Light up that first ornament!", proof: "Every checked challenge has its proof." }[filter]}</p>`}
+    ${vis.length ? `<div class="grid">${vis.map(card).join("")}</div>` : `<p class="empty">${{ todo: "Nothing left to do. Pour yourself some cocoa!", done: "Nothing finished yet. Light up that first ornament!" }[filter]}</p>`}
     ${lap === 1 ? `<section class="bonus"><div class="head"><h2>Bonus points</h2></div><div class="grid">${S.bonus.map(card).join("")}</div></section>` : ""}
     <section class="rules"><div><h2>The rules</h2><ul>${S.rules.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>
       <div><h2>Extra points for company</h2><ul>${S.people.map((g) => `<li><b>+${plural(g.pts, "point")}</b> for anything done with ${esc(g.names.slice(0, -1).join(", ") + " or " + g.names.at(-1))}</li>`).join("")}</ul></div></section>`;
@@ -154,16 +141,16 @@ function tallyRow(it) {
     : `${p.review === "redo" || (!s.counted && !p.review) ? statLine(it, s) : ""}<div class="rev"><button class="btn sm ${p.review === "approved" ? "green" : "line"}" data-rev="approved" data-f="ap-${it.id}" aria-pressed="${p.review === "approved"}">${p.review === "approved" ? "✓ Counted" : "Count it"}</button><button class="btn sm ${p.review === "redo" ? "" : "line"}" data-rev="redo" data-f="rd-${it.id}" aria-pressed="${p.review === "redo"}">Needs more</button></div>`;
   return `<tr id="t-${it.id}" data-id="${it.id}" class="${s.counted ? "" : "off"}"><td class="n">${isBonus(it.id) ? "★" : it.id}</td>
     <td><span class="ttl">${esc(it.t)}</span>${notes.map((n) => `<p class="desc">${esc(n)}</p>`).join("")}</td>
-    <td class="pf"><div class="strip">${m.map((x, n) => thumb(x, n, it)).join("") || `<span class="meta">No photos</span>`}</div></td>
+    <td class="pf"><div class="strip">${m.map((x, n) => thumb(x, n, it)).join("") || `<span class="meta">None here</span>`}</div></td>
     <td class="rv">${review}</td><td class="pts">${s.pts}${s.counted && s.people ? `<small>${sub}</small>` : ""}</td></tr>`;
 }
 function tallyView() {
   const t = totals(), rows = shown().filter((it) => status(it).p.done), left = shown().filter((it) => !status(it).p.done);
   return `<div class="head"><h2>${esc(S.player)}’s tally${lap > 1 ? `, lap ${lap}` : ""}</h2><div class="acts"><button class="btn sm line" data-copy>Copy as text</button><button class="btn sm line" data-print>Print</button></div></div>
     <div class="ledger"><div><b>${t.done}</b>of ${S.items.length} challenges</div><div><b>+${t.people}</b>for company</div><div><b>+${t.tasks}</b>bonus tasks</div><div class="total"><b>${t.total}</b><span>total points</span></div></div>
-    <p class="how">1 point per challenge, plus bonuses. Only things with the required proof are included. ${owner() ? `${esc(S.judge)} can approve each one or ask for more.`
-      : `Tap a photo to see it big, then “Count it” to approve or “Needs more” to take it out of the total. You’ve checked ${t.reviewed} of ${t.checked}.`}</p>
-    ${rows.length ? `<table><thead><tr><th>#</th><th>Challenge</th><th>Proof</th><th>${owner() ? "Status" : "Your call"}</th><th class="pts" style="font:600 16px var(--ui)">Points</th></tr></thead><tbody>${rows.map(tallyRow).join("")}</tbody></table>` : `<p class="empty">Nothing checked off yet. Finished challenges will line up here with their photos.</p>`}
+    <p class="how">1 point per challenge, plus bonuses. Everything checked off is included; photos are optional. ${owner() ? `${esc(S.judge)} can approve each one or ask for more.`
+      : `Tap “Count it” to approve or “Needs more” to take it out of the total. You’ve checked ${t.reviewed} of ${t.checked}.`}</p>
+    ${rows.length ? `<table><thead><tr><th>#</th><th>Challenge</th><th>Photos</th><th>${owner() ? "Status" : "Your call"}</th><th class="pts" style="font:600 16px var(--ui)">Points</th></tr></thead><tbody>${rows.map(tallyRow).join("")}</tbody></table>` : `<p class="empty">Nothing checked off yet. Finished challenges will line up here.</p>`}
     ${left.length ? `<section><h2>Still to do (${left.length})</h2><ul class="todo">${left.map((it) => `<li>${isBonus(it.id) ? "★" : it.id + "."} ${esc(it.t)}</li>`).join("")}</ul></section>` : ""}`;
 }
 function countdown() {
@@ -225,8 +212,6 @@ function setDone(id, done) {
   const before = totals().done, l = lap;
   patch(id, { done });
   renderCard(id); celebrate(before);
-  const s = status(item(id));
-  if (done && !s.counted && s.miss.length) toast(`Checked off! Add ${s.miss.join(" and ")} so it counts.`);
   send("save", { lap: l, item: id, done }).catch(() => {});
 }
 function review(id, verdict, note = "") {
@@ -303,11 +288,11 @@ async function addFiles(id, files) {
   delete uploads[key]; busy--; edits++;
   if (ok && prog(id, l).review === "redo") patch(id, { review: null, review_note: "" }, l); // new proof gets a fresh look
   const before = totals().done, s = status(item(id), l);
-  const auto = ok && !s.p.done && !s.miss.length;
+  const auto = ok && !s.p.done;
   if (auto) { patch(id, { done: true }, l); send("save", { lap: l, item: id, done: true }).catch(() => {}); }
-  if (lap === l) { renderCard(id); if (auto) celebrate(before); else if (s.p.done && s.counted) burst(80); }
+  if (lap === l) { renderCard(id); if (auto) celebrate(before); }
   if (errs.length) toast(errs[0] + (errs.length > 1 ? ` (and ${errs.length - 1} more)` : ""));
-  else if (auto) toast("Proof added and checked off!");
+  else if (auto) toast("Added and checked off!");
   else toast(`${plural(ok, "file")} added.`);
 }
 

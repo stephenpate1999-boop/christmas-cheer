@@ -85,6 +85,13 @@ label.check{cursor:pointer}
 .on>.box{background:var(--berry)}.on>.box svg{stroke-dashoffset:0}
 label.check:hover .box{background:#f8dfdc}label.check.on:hover .box{background:var(--berry-d)}
 .check input:focus-visible+.box{outline:3px solid var(--gold);outline-offset:2px}
+.extra{display:flex;align-items:center;gap:10px;margin-top:auto;padding:9px 12px;border-radius:10px;background:#fbefd3;font-weight:700;font-size:16px;line-height:1.25;cursor:pointer}
+.extra:hover{background:#f7e4b8}.extra.on{background:var(--gold)}
+.extra input{position:absolute;opacity:0;width:26px;height:26px;margin:0}
+.extra .box{flex:none;width:26px;height:26px;border-color:#7d5a12;border-radius:6px}.extra .box svg{width:18px;height:18px}
+.extra.on>.box{background:#5f430a;border-color:#5f430a}.extra input:focus-visible+.box{outline:3px solid var(--berry);outline-offset:2px}
+.extra b{margin-left:auto;font:700 18px var(--serif)}
+.extra+details{margin-top:0;border-top:0;padding-top:0}
 .ttl{font:700 18px/1.32 var(--serif)}
 .check~.desc{padding-left:47px}
 .desc{margin:4px 0 0;color:var(--soft);font-size:16px;line-height:1.42}

@@ -70,11 +70,15 @@ function statLine(it, s) {
   if (s.counted) return `<p class="stat ok">${p.review === "approved" ? `${esc(S.judge)} counted it` : "Done"} · ${plural(s.pts, "point")}</p>`;
   return it.pts ? `<p class="meta">Worth ${it.pts} points</p>` : "";
 }
+// The couple at the end of the first bonus group gets a checkbox of their own on every card.
+const couple = () => S.people[0].names.at(-1);
+const coupleName = () => couple().replace(/^Mr\. & Mrs\. (.+)$/, "the $1s");
 function card(it) {
   const s = status(it), p = s.p, me = owner();
   const label = isBonus(it.id) ? "" : `${it.id}. `;
   const head = `<span class="box">${TICK}</span><span><span class="ttl">${label}${esc(it.t)}</span></span>`;
-  const with_ = p.companions.length ? `With ${p.companions.map(esc).join(", ")}` : "";
+  const names = me ? p.companions.filter((n) => n !== couple()) : p.companions, extra = p.companions.includes(couple());
+  const with_ = names.length ? `With ${names.map(esc).join(", ")}` : "";
   return `<article class="card" id="c-${it.id}" data-id="${it.id}">
     ${p.review === "approved" && s.counted ? `<span class="stamp">Counted!</span>` : ""}<div class="cover" aria-hidden="true"><span class="em">${it.i}</span></div>
     <div class="body">
@@ -82,8 +86,8 @@ function card(it) {
         : `<div class="check ${p.done ? "on" : ""}">${head}</div><span class="sr">${p.done ? "Checked off" : "Not done yet"}</span>`}
         ${it.d ? `<p class="desc">${esc(it.d)}</p>` : ""}</div>
       ${statLine(it, s)}
-      ${me ? `<details ${open.has(it.id) ? "open" : ""} data-det="${it.id}"><summary>${with_ || (p.note ? "Notes" : "Who was there?")}${s.people ? ` (+${s.people})` : ""}</summary>
-        <fieldset><legend>Bonus points for doing it with:</legend><div class="who">${S.people.map((g) => g.names.map((n) =>
+      ${me ? `<label class="extra ${extra ? "on" : ""}"><input type="checkbox" data-couple="${it.id}" data-f="couple-${it.id}" ${extra ? "checked" : ""}><span class="box">${TICK}</span><span>Did it with ${esc(coupleName())}</span><b>+${S.people[0].pts}</b></label><details ${open.has(it.id) ? "open" : ""} data-det="${it.id}"><summary>${with_ || (p.note ? "Notes" : "Who else was there?")}</summary>
+        <fieldset><legend>Bonus points for doing it with:</legend><div class="who">${S.people.map((g) => g.names.filter((n) => n !== couple()).map((n) =>
           `<button class="chip" data-who="${esc(n)}" data-f="who-${it.id}-${esc(n)}" aria-pressed="${p.companions.includes(n)}">${esc(n)} +${g.pts}</button>`).join("")).join("")}</div></fieldset>
         <label class="lab">${esc(it.h || "Notes for " + S.judge)}<textarea data-note="${it.id}" data-f="note-${it.id}" maxlength="600">${esc(p.note)}</textarea></label></details>`
         : `${with_ ? `<p class="meta">${with_}</p>` : ""}${p.note ? `<p class="meta">${esc(p.note)}</p>` : ""}`}
@@ -187,6 +191,12 @@ function setDone(id, done) {
   renderCard(id); celebrate(before);
   send("save", { lap: l, item: id, done }).catch(() => {});
 }
+function toggleWho(id, name) {
+  const had = prog(id).companions, on = !had.includes(name), companions = on ? [...had, name] : had.filter((x) => x !== name);
+  patch(id, { companions }); renderCard(id);
+  if (on && !prog(id).done) toast("Got it! The extra points count once this one is checked off.");
+  send("save", { lap, item: id, companions }).catch(() => {});
+}
 function review(id, verdict, note = "") {
   const before = totals().done;
   asking = null;
@@ -234,11 +244,7 @@ document.addEventListener("click", async (e) => {
   if ("print" in d) return print();
   if ("copy" in d) { try { await navigator.clipboard.writeText(asText()); toast("Tally copied."); } catch { toast("Your browser blocked copying. Try Print instead."); } return; }
   if ("music" in d) { chrome.music = toggleMusic(); b.textContent = chrome.music ? "Stop the music" : "Play Jingle Bells"; b.setAttribute("aria-pressed", chrome.music); return; }
-  if (d.who) {
-    const had = prog(id).companions, companions = had.includes(d.who) ? had.filter((x) => x !== d.who) : [...had, d.who];
-    patch(id, { companions }); renderCard(id);
-    return void send("save", { lap, item: id, companions }).catch(() => {});
-  }
+  if (d.who) return toggleWho(id, d.who);
   if (d.rev === "approved") return review(id, prog(id).review === "approved" ? null : "approved");
   if (d.rev === "redo") {
     if (prog(id).review === "redo") return review(id, null);
@@ -256,6 +262,7 @@ document.addEventListener("submit", (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target, d = t.dataset;
   if (d.done) setDone(d.done, t.checked);
+  if (d.couple) toggleWho(d.couple, couple());
   if (d.note) { patch(d.note, { note: t.value }); send("save", { lap, item: d.note, note: t.value }).then(() => toast("Note saved.")).catch(() => {}); }
 });
 document.addEventListener("toggle", (e) => {

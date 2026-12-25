@@ -1,0 +1,5 @@
+# Private: holds the secret links and the personal challenge details
+MY-LINKS.txt
+supabase/
+.claude/
+.DS_Store
